@@ -149,6 +149,15 @@ io.on("connection", (socket) => {
     cb(res);
   });
 
+  socket.on("card_anim_done", (payload) => {
+    const { roomId } = payload || {};
+    const room = GameManager.rooms && GameManager.rooms.get(roomId);
+    if (room) {
+      const { onCardAnimDone } = GameManager;
+      if (onCardAnimDone) onCardAnimDone(socket, room);
+    }
+  });
+
   socket.on("disconnect", () => {
     console.log("socket disconnected", socket.id);
     GameManager.leaveSocket(socket);

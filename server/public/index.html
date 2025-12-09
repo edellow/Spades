@@ -75,7 +75,7 @@
           display: none;
           position: fixed;
           inset: 0;
-          background: rgba(0, 0, 0, 0.6);
+          background: rgba(0, 0, 0, 0.2);
           align-items: center;
           justify-content: center;
         "
@@ -84,31 +84,37 @@
           style="
             background: #0f172a;
             color: #e2e8f0;
-            padding: 20px;
-            border-radius: 8px;
-            width: 320px;
+            padding: 24px;
+            border-radius: 12px;
+            width: 420px;
             max-width: 90%;
-            box-shadow: 0 6px 24px rgba(2, 6, 23, 0.6);
+            box-shadow: 0 8px 32px rgba(2, 6, 23, 0.8);
+            border: 1px solid rgba(255, 255, 255, 0.1);
           "
         >
-          <h3 style="margin: 0 0 12px 0">Place Your Bid</h3>
-          <div style="margin-bottom: 8px">
-            <input
-              id="modalBidInput"
-              type="number"
-              min="0"
-              max="13"
-              placeholder="Bid (0-13)"
-              style="width: 100%; padding: 8px; font-size: 16px"
-            />
+          <h3 style="margin: 0 0 16px 0; text-align: center">Place Your Bid</h3>
+          <div style="display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; margin-bottom: 16px">
+            <button class="bid-btn" data-bid="0" style="padding: 12px 8px; font-size: 16px; font-weight: bold; background: #1e40af; color: white; border: 1px solid #3b82f6; border-radius: 6px; cursor: pointer;">0</button>
+            <button class="bid-btn" data-bid="1" style="padding: 12px 8px; font-size: 16px; font-weight: bold; background: #1e40af; color: white; border: 1px solid #3b82f6; border-radius: 6px; cursor: pointer;">1</button>
+            <button class="bid-btn" data-bid="2" style="padding: 12px 8px; font-size: 16px; font-weight: bold; background: #1e40af; color: white; border: 1px solid #3b82f6; border-radius: 6px; cursor: pointer;">2</button>
+            <button class="bid-btn" data-bid="3" style="padding: 12px 8px; font-size: 16px; font-weight: bold; background: #1e40af; color: white; border: 1px solid #3b82f6; border-radius: 6px; cursor: pointer;">3</button>
+            <button class="bid-btn" data-bid="4" style="padding: 12px 8px; font-size: 16px; font-weight: bold; background: #1e40af; color: white; border: 1px solid #3b82f6; border-radius: 6px; cursor: pointer;">4</button>
+            <button class="bid-btn" data-bid="5" style="padding: 12px 8px; font-size: 16px; font-weight: bold; background: #1e40af; color: white; border: 1px solid #3b82f6; border-radius: 6px; cursor: pointer;">5</button>
+            <button class="bid-btn" data-bid="6" style="padding: 12px 8px; font-size: 16px; font-weight: bold; background: #1e40af; color: white; border: 1px solid #3b82f6; border-radius: 6px; cursor: pointer;">6</button>
+            <button class="bid-btn" data-bid="7" style="padding: 12px 8px; font-size: 16px; font-weight: bold; background: #1e40af; color: white; border: 1px solid #3b82f6; border-radius: 6px; cursor: pointer;">7</button>
+            <button class="bid-btn" data-bid="8" style="padding: 12px 8px; font-size: 16px; font-weight: bold; background: #1e40af; color: white; border: 1px solid #3b82f6; border-radius: 6px; cursor: pointer;">8</button>
+            <button class="bid-btn" data-bid="9" style="padding: 12px 8px; font-size: 16px; font-weight: bold; background: #1e40af; color: white; border: 1px solid #3b82f6; border-radius: 6px; cursor: pointer;">9</button>
+            <button class="bid-btn" data-bid="10" style="padding: 12px 8px; font-size: 16px; font-weight: bold; background: #1e40af; color: white; border: 1px solid #3b82f6; border-radius: 6px; cursor: pointer;">10</button>
+            <button class="bid-btn" data-bid="11" style="padding: 12px 8px; font-size: 16px; font-weight: bold; background: #1e40af; color: white; border: 1px solid #3b82f6; border-radius: 6px; cursor: pointer;">11</button>
+            <button class="bid-btn" data-bid="12" style="padding: 12px 8px; font-size: 16px; font-weight: bold; background: #1e40af; color: white; border: 1px solid #3b82f6; border-radius: 6px; cursor: pointer;">12</button>
+            <button class="bid-btn" data-bid="13" style="padding: 12px 8px; font-size: 16px; font-weight: bold; background: #1e40af; color: white; border: 1px solid #3b82f6; border-radius: 6px; cursor: pointer;">13</button>
           </div>
           <div style="display: flex; gap: 8px; margin-bottom: 8px">
-            <button id="modalBidSubmit" style="flex: 1">Submit</button>
-            <button id="modalBidNil" style="flex: 1">Nil</button>
-            <button id="modalBidBlind" style="flex: 1">Blind Nil</button>
+            <button id="modalBidNil" style="flex: 1; padding: 10px; background: #7c3aed; color: white; border: none; border-radius: 6px; cursor: pointer; font-weight: bold;">Nil</button>
+            <button id="modalBidBlind" style="flex: 1; padding: 10px; background: #db2777; color: white; border: none; border-radius: 6px; cursor: pointer; font-weight: bold;">Blind Nil</button>
           </div>
           <div style="text-align: right">
-            <button id="modalBidCancel">Cancel</button>
+            <button id="modalBidCancel" style="padding: 8px 16px; background: #374151; color: white; border: none; border-radius: 6px; cursor: pointer;">Cancel</button>
           </div>
         </div>
       </div>

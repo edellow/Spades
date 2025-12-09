@@ -141,8 +141,6 @@ let bidModal = {
 function initBidModal() {
   if (bidModal.init) return;
   bidModal.el = $("bidModal");
-  bidModal.input = $("modalBidInput");
-  bidModal.submit = $("modalBidSubmit");
   bidModal.nil = $("modalBidNil");
   bidModal.blind = $("modalBidBlind");
   bidModal.cancel = $("modalBidCancel");
@@ -155,11 +153,15 @@ function initBidModal() {
     bidModal.show(false);
   };
 
-  if (bidModal.submit)
-    bidModal.submit.addEventListener("click", () => {
-      const v = parseInt(bidModal.input.value, 10) || 0;
-      doSubmit(v, "normal");
+  // Add click handlers for all bid number buttons
+  const bidButtons = document.querySelectorAll(".bid-btn");
+  bidButtons.forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const bid = parseInt(btn.getAttribute("data-bid"), 10);
+      doSubmit(bid, "normal");
     });
+  });
+
   if (bidModal.nil)
     bidModal.nil.addEventListener("click", () => doSubmit(0, "nil"));
   if (bidModal.blind)
@@ -167,25 +169,9 @@ function initBidModal() {
   if (bidModal.cancel)
     bidModal.cancel.addEventListener("click", () => bidModal.show(false));
 
-  // Enter key in modal input
-  if (bidModal.input) {
-    bidModal.input.addEventListener("keydown", (e) => {
-      if (e.key === "Enter") {
-        const v = parseInt(bidModal.input.value, 10) || 0;
-        doSubmit(v, "normal");
-      } else if (e.key === "Escape") {
-        bidModal.show(false);
-      }
-    });
-  }
-
   bidModal.show = (show) => {
     if (!bidModal.el) return;
     bidModal.el.style.display = show ? "flex" : "none";
-    if (show && bidModal.input) {
-      bidModal.input.value = "";
-      bidModal.input.focus();
-    }
   };
   bidModal.init = true;
 }
@@ -289,37 +275,113 @@ socket.on("hand_update", (payload) => {
 
 socket.on("card_played", ({ playerId, card }) => {
   playSound();
-  // add to played cards display
+  
+  const slotIndex = playedCardsInTrick.length;
   playedCardsInTrick.push({ playerId, card });
-  renderPlayedCards();
-
-  // if this is the local player's card, remove it from the hand display
+  
+  // Create a fake "back of card" animation from player position
+  let sourceRect = null;
   if (playerId === socket.id) {
     const handEl = document.getElementById("hand");
     if (handEl) {
       const cardEls = handEl.querySelectorAll(".card");
-      cardEls.forEach((el) => {
+      for (const el of cardEls) {
         if (
-          el.innerText.includes(card.rank) &&
-          el.innerText.includes(card.suit)
+          el.getAttribute("data-rank") === String(card.rank) &&
+          el.getAttribute("data-suit") === String(card.suit)
         ) {
+          sourceRect = el.getBoundingClientRect();
           el.remove();
+          break;
         }
-      });
+      }
     }
   }
-  if (card.suit === "S") {
-    // flash animation
-    const el = document.querySelector(".played-card");
-    if (el) el.classList.add("spade-flash");
-    setTimeout(() => el && el.classList.remove("spade-flash"), 500);
+  if (!sourceRect) {
+    const playerEl = document.getElementById(`player-${playerId}`);
+    if (playerEl) sourceRect = playerEl.getBoundingClientRect();
   }
+  
+  // Create fake card back element
+  if (sourceRect) {
+    const fakeCard = document.createElement("div");
+    fakeCard.style.position = "fixed";
+    fakeCard.style.left = `${sourceRect.left}px`;
+    fakeCard.style.top = `${sourceRect.top}px`;
+    fakeCard.style.width = `${sourceRect.width}px`;
+    fakeCard.style.height = `${sourceRect.height}px`;
+    fakeCard.style.background = "#1a4d8f";
+    fakeCard.style.border = "2px solid #0d2647";
+    fakeCard.style.borderRadius = "6px";
+    fakeCard.style.zIndex = "9999";
+    fakeCard.style.transition = "opacity 300ms ease";
+    document.body.appendChild(fakeCard);
+    
+    // Fade out fake card
+    setTimeout(() => {
+      fakeCard.style.opacity = "0";
+      setTimeout(() => fakeCard.remove(), 300);
+    }, 10);
+  }
+  
+  // Add real card to container immediately, faded in
+  const container = $("playedCards");
+  if (container) {
+    const cardEl = document.createElement("div");
+    cardEl.className = "played-card";
+    cardEl.setAttribute("data-slot", slotIndex);
+    cardEl.style.opacity = "0";
+    
+    const suitMap = { S: "♠", H: "♥", D: "♦", C: "♣" };
+    
+    const rankEl = document.createElement("div");
+    rankEl.className = "rank";
+    rankEl.innerText = card.rank;
+    
+    const suitEl = document.createElement("div");
+    suitEl.className = `suit ${card.suit}`;
+    suitEl.innerText = suitMap[card.suit] || card.suit;
+    
+    const labelEl = document.createElement("div");
+    labelEl.className = "player-label";
+    const p = lastGame && lastGame.players ? lastGame.players.find((pl) => pl.id === playerId) : null;
+    labelEl.innerText = p ? (p.name || playerId).slice(0, 12) : playerId;
+    
+    cardEl.appendChild(rankEl);
+    cardEl.appendChild(suitEl);
+    cardEl.appendChild(labelEl);
+    cardEl.setAttribute("data-player-id", playerId);
+    cardEl.setAttribute("data-rank", card.rank);
+    cardEl.setAttribute("data-suit", card.suit);
+    container.appendChild(cardEl);
+    
+    // Fade in real card
+    setTimeout(() => {
+      cardEl.style.transition = "opacity 300ms ease";
+      cardEl.style.opacity = "1";
+    }, 50);
+    
+    // Spade flash
+    if (card.suit === "S") {
+      setTimeout(() => {
+        cardEl.classList.add("spade-flash");
+        setTimeout(() => cardEl.classList.remove("spade-flash"), 500);
+      }, 350);
+    }
+  }
+  
+  // Notify server animation complete
+  setTimeout(() => {
+    if (currentRoom && currentRoom.id) {
+      socket.emit("card_anim_done", { roomId: currentRoom.id });
+    }
+  }, 350);
 });
 
 socket.on("trick_won", (payload) => {
   console.log("ON trick won", payload);
-  // keep the played cards visible so players can see the trick before moving them
-  renderPlayedCards();
+  // Cards are already visible in center - snapshot them for animation
+  // (don't re-render to avoid flash)
 
   // snapshot the current trick so any plays that arrive during the pause
   // (start of next trick) won't be animated with the previous trick
@@ -333,17 +395,11 @@ socket.on("trick_won", (payload) => {
   const PAUSE_MS = 2500;
   setTimeout(() => {
     animateTrickToWinner(snapshot, winnerId).then(() => {
-      // after animation, remove the snapshot cards from the played list and re-render
-      // (this avoids wiping any cards already played for the next trick)
-      playedCardsInTrick = playedCardsInTrick.filter((pc) => {
-        return !snapshot.some(
-          (s) =>
-            s.playerId === pc.playerId &&
-            s.card.rank === pc.card.rank &&
-            s.card.suit === pc.card.suit
-        );
-      });
-      renderPlayedCards();
+      // Clear the played cards array completely for next trick
+      playedCardsInTrick = [];
+      // Clear the container directly (cards were already removed by animation)
+      const container = $("playedCards");
+      if (container) container.innerHTML = "";
       if (updatedGame) {
         lastGame = updatedGame;
         renderGame(lastGame);
@@ -380,7 +436,8 @@ socket.on("bidding_complete", (payload) => {
   console.log("ON bidding_complete", payload);
   // Clear any played cards that may have lingered (race condition safety)
   playedCardsInTrick = [];
-  renderPlayedCards();
+  const container = $("playedCards");
+  if (container) container.innerHTML = "";
   if (lastGame && lastGame.players && payload && payload.bids) {
     for (const b of payload.bids) {
       const p = lastGame.players.find((pl) => pl.id === b.id);
@@ -411,18 +468,18 @@ function renderGame(game) {
   // Find the local player's index (guest at bottom)
   const localIdx = game.players.findIndex((p) => p.id === socket.id);
 
-  // Map positions: if local is at index i, arrange as:
-  // top = (i + 1) % 4
-  // left = (i + 2) % 4
-  // bottom = i (local player)
-  // right = (i + 3) % 4
+  // Map positions: if local is at index i, arrange clockwise as:
+  // bottom = i (local player, index 0)
+  // left = (i + 1) % 4 (next player clockwise, index 1)
+  // top = (i + 2) % 4 (partner across, index 2)
+  // right = (i + 3) % 4 (previous player, index 3)
   const positions = ["top", "right", "bottom", "left"];
   let positionMap = {};
 
   if (localIdx >= 0) {
     positionMap[localIdx] = "bottom";
-    positionMap[(localIdx + 1) % 4] = "top";
-    positionMap[(localIdx + 2) % 4] = "left";
+    positionMap[(localIdx + 1) % 4] = "left";
+    positionMap[(localIdx + 2) % 4] = "top";
     positionMap[(localIdx + 3) % 4] = "right";
   } else {
     // fallback: arrange 0=top, 1=left, 2=bottom, 3=right
@@ -577,7 +634,6 @@ function renderPlayedCards() {
   if (!container) return;
   container.innerHTML = "";
   if (!playedCardsInTrick || playedCardsInTrick.length === 0) {
-    container.innerText = "(no cards played)";
     return;
   }
   // show each played card face-up
@@ -610,7 +666,16 @@ function renderPlayedCards() {
     cardEl.setAttribute("data-suit", card.suit);
     container.appendChild(cardEl);
     // remove the entry class after the animation finishes so subsequent transforms are clean
-    setTimeout(() => cardEl.classList.remove("enter"), 300);
+    setTimeout(() => {
+      cardEl.classList.remove("enter");
+      // Notify server that this client finished the card-enter animation
+      try {
+        if (currentRoom && currentRoom.id)
+          socket.emit("played_anim_done", { roomId: currentRoom.id });
+      } catch (e) {
+        console.log("played_anim_done emit failed", e);
+      }
+    }, 300);
   }
 }
 
@@ -620,6 +685,8 @@ function animateTrickToWinner(snapshot, winnerId) {
   return new Promise((resolve) => {
     const container = $("playedCards");
     if (!container) return resolve();
+    
+    console.log(`Animating trick: snapshot has ${snapshot.length} cards, DOM has ${container.children.length} cards`);
 
     // Find DOM elements matching the snapshot entries (in order)
     const cardEls = [];
@@ -627,6 +694,7 @@ function animateTrickToWinner(snapshot, winnerId) {
     snapshot.forEach((pc) => {
       const selector = `[data-player-id="${pc.playerId}"][data-rank="${pc.card.rank}"][data-suit="${pc.card.suit}"]`;
       const found = container.querySelectorAll(selector);
+      console.log(`Looking for ${pc.card.rank}${pc.card.suit} from ${pc.playerId}: found ${found.length}`);
       for (const el of found) {
         if (!used.has(el)) {
           used.add(el);
@@ -635,6 +703,8 @@ function animateTrickToWinner(snapshot, winnerId) {
         }
       }
     });
+    
+    console.log(`Found ${cardEls.length} cards to animate`);
 
     if (cardEls.length === 0) return resolve();
 
@@ -678,6 +748,13 @@ function animateTrickToWinner(snapshot, winnerId) {
         // remove the animated element from DOM
         if (el && el.parentNode) el.parentNode.removeChild(el);
       });
+      // Notify server that the trick-to-winner animation finished on this client
+      try {
+        if (currentRoom && currentRoom.id)
+          socket.emit("played_anim_done", { roomId: currentRoom.id });
+      } catch (e) {
+        console.log("played_anim_done emit failed", e);
+      }
       resolve();
     }, TOTAL_MS);
   });
