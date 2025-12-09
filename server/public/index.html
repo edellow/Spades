@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <title>Spades Web (MVP)</title>
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <div id="app">
+      <header>
+        <h1>Spades Web (MVP)</h1>
+      </header>
+
+      <main>
+        <section id="auth">
+          <h2>Login / Register</h2>
+          <input id="email" placeholder="email" /><input
+            id="password"
+            placeholder="password"
+            type="password"
+          />
+          <button id="btnRegister">Register</button>
+          <button id="btnLogin">Login</button>
+          <button id="btnGuest">Play as Guest</button>
+        </section>
+
+        <section id="lobby" style="display: none">
+          <h2>Lobby</h2>
+          <div id="rooms"></div>
+          <button id="btnCreate">Create Room</button>
+        </section>
+
+        <section id="room" style="display: none">
+          <h2 id="roomName">Room</h2>
+          <div id="players"></div>
+          <div id="controls">
+            <button id="btnStart">Start Game</button>
+          </div>
+        </section>
+
+        <section id="game" style="display: none">
+          <h2>Game</h2>
+          <div id="table"></div>
+          <div id="currentBidder" class="indicator">Waiting for bids...</div>
+          <div id="playedCardsArea">
+            <div id="playedCards" class="played-cards-container"></div>
+          </div>
+          <div id="bottom">
+            <div id="hand"></div>
+            <div
+              id="bidControls"
+              style="display: none; margin-top: 8px; text-align: center"
+            >
+              <input
+                id="bidInput"
+                type="number"
+                min="0"
+                max="13"
+                placeholder="Bid (0-13)"
+                style="width: 100px"
+              />
+              <button id="btnBidSubmit">Submit Bid</button>
+              <button id="btnBidNil">Nil</button>
+              <button id="btnBidBlind">Blind Nil</button>
+            </div>
+          </div>
+        </section>
+      </main>
+
+      <aside id="ads">Ad area (placeholder)</aside>
+    </div>
+
+    <!-- audio element removed to avoid range requests for missing/empty file; audio is created lazily in app.js -->
+
+    <script src="/socket.io/socket.io.js"></script>
+    <script src="app.js"></script>
+  </body>
+</html>

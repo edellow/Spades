@@ -1,0 +1,51 @@
+# Node.js dependencies
+node_modules/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# Environment variables
+.env
+.env.local
+.env.*.local
+
+# Build output
+dist/
+build/
+tmp/
+temp/
+
+# Coverage reports
+coverage/
+*.lcov
+
+# Logs
+logs/
+*.log
+*.log.*
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# IDE/editor files
+.vscode/
+.idea/
+*.swpgot co
+
+# Optional caches
+.cache/
+.next/
+out/
+.nuxt/
+.svelte-kit/
+
+# Testing
+.jest/
+.cypress/
+.playwright/
+
+# Misc
+*.tgz
+*.zip
