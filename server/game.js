@@ -183,6 +183,7 @@ function startGame(roomId) {
     scores: [0, 0],
     bags: [0, 0],
     spadesBroken: false,
+    phase: "bidding",
     startedAt: Date.now(),
   };
   // choose a dealer and set bidding start (left of dealer)
@@ -234,6 +235,7 @@ function processNextInGame(room) {
     // all bids set -> start trick play
     // clear current bidder indicator
     console.log(`BIDDING COMPLETE`);
+    g.phase = "playing";
     broadcastRoom(room, "current_bidder", { playerId: null, index: null });
     broadcastRoom(room, "bidding_complete", {
       bids: g.players.map((p) => ({
@@ -277,20 +279,21 @@ function processNextInGame(room) {
     return;
   }
 
-  // human: prompt for bid and set a fallback timer
+  // human: prompt for bid and set a fallback timer (120 seconds to allow player time to think)
   if (roomPlayer && roomPlayer.socket && roomPlayer.socket.connected) {
     console.log(`Sending request_bid to ${roomPlayer.id}`);
     roomPlayer.socket.emit("request_bid", {});
     if (bidder.bidTimer) clearTimeout(bidder.bidTimer);
     bidder.bidTimer = setTimeout(() => {
       if (bidder.bid === null) {
+        console.log(`Bid timeout for ${bidder.id} - auto-bidding as fallback`);
         try {
           const ai = require("./ai");
           const bidObj = ai.computeBid(bidder.hand, bidder.aiLevel || "Fair");
           bidder.bid = bidObj.bid;
           bidder.bidType = bidObj.type || "normal";
 
-          console.log(`Human Bid complete ${bidder} xxx`);
+          console.log(`Human Bid complete ${bidder.id} Bid=${bidder.bid}`);
         } catch (e) {
           bidder.bid = 0;
           bidder.bidType = "normal";
@@ -305,7 +308,7 @@ function processNextInGame(room) {
         g.nextBidIndex = (bidderIdx + 1) % g.players.length;
         processNextInGame(room);
       }
-    }, 20000);
+    }, 120000);
   } else {
     // human disconnected or no socket; auto-bid via AI
     console.log(
@@ -336,23 +339,66 @@ function processNextInGame(room) {
 function promptPlayerToPlay(room) {
   const g = room.game;
   if (!g) return;
+  // Safety: prevent re-entrance during same trick
+  if (g._prompting) {
+    console.log(`promptPlayerToPlay: already prompting, skipping`);
+    return;
+  }
+  g._prompting = true;
+
   const p = g.players[g.turn];
+  if (!p) {
+    g._prompting = false;
+    return;
+  }
+
+  // inform all clients which player is expected to play now
+  broadcastRoom(room, "current_player", { playerId: p.id, index: g.turn });
+
   if (p.isAI) {
+    // AI plays immediately
     const card = require("./ai").chooseCard(p.hand, g, p.aiLevel || "Fair");
-    // remove card from hand
     const idx = p.hand.findIndex((c) => c.code === card.code);
     if (idx >= 0) p.hand.splice(idx, 1);
     g.trick.push({ playerId: p.id, card });
+    console.log(
+      `AI played: ${p.id} card=${card.rank}${card.suit}, trick now has ${g.trick.length} cards`
+    );
     broadcastRoom(room, "card_played", { playerId: p.id, card });
     g.turn = (g.turn + 1) % g.players.length;
-    // If trick complete, resolve
-    if (g.trick.length >= g.players.length) resolveTrick(room);
-    else setTimeout(() => promptPlayerToPlay(room), 350);
+
+    // Check if trick is complete
+    if (g.trick.length === g.players.length) {
+      g._prompting = false;
+      resolveTrick(room);
+    } else {
+      // Schedule next prompt with delay to allow network propagation
+      g._prompting = false;
+      setTimeout(() => promptPlayerToPlay(room), 350);
+    }
   } else {
-    // ask human to play (lookup room player to get socket)
+    // Human: ask them to play
     const roomPlayer = room.players.find((rp) => rp.id === p.id);
-    if (roomPlayer && roomPlayer.socket && roomPlayer.socket.connected)
+    if (roomPlayer && roomPlayer.socket && roomPlayer.socket.connected) {
+      console.log(`Prompting human ${p.id} to play`);
       roomPlayer.socket.emit("request_play", { hand: p.hand });
+      g._prompting = false;
+    } else {
+      // Human disconnected; auto-play as AI
+      console.log(`Human ${p.id} disconnected, auto-playing`);
+      g._prompting = false;
+      const card = require("./ai").chooseCard(p.hand, g, "Fair");
+      const idx = p.hand.findIndex((c) => c.code === card.code);
+      if (idx >= 0) p.hand.splice(idx, 1);
+      g.trick.push({ playerId: p.id, card });
+      broadcastRoom(room, "card_played", { playerId: p.id, card });
+      g.turn = (g.turn + 1) % g.players.length;
+      if (g.trick.length === g.players.length) {
+        resolveTrick(room);
+      } else {
+        setTimeout(() => promptPlayerToPlay(room), 350);
+      }
+    }
   }
 }
 
@@ -444,6 +490,9 @@ function playCard(roomId, socket, card) {
 
   player.hand.splice(hIdx, 1);
   g.trick.push({ playerId: player.id, card });
+  console.log(
+    `Human played: ${player.id} card=${card.rank}${card.suit}, trick now has ${g.trick.length} cards`
+  );
   broadcastRoom(room, "card_played", { playerId: player.id, card });
   // if player still has cards, update their hand display immediately
   if (player.hand.length > 0) {
@@ -453,13 +502,24 @@ function playCard(roomId, socket, card) {
     }
   }
   g.turn = (g.turn + 1) % g.players.length;
-  if (g.trick.length >= g.players.length) resolveTrick(room);
-  else promptPlayerToPlay(room);
+  // Only resolve trick when all 4 players have played
+  if (g.trick.length === g.players.length) {
+    resolveTrick(room);
+  } else {
+    promptPlayerToPlay(room);
+  }
   return { ok: true };
 }
 
 function resolveTrick(room) {
   const g = room.game;
+  // Safety check: ensure trick has exactly 4 cards
+  if (!g.trick || g.trick.length !== g.players.length) {
+    console.log(
+      `resolveTrick: trick incomplete (${g.trick.length}/${g.players.length}), deferring`
+    );
+    return;
+  }
   // determine winning card: highest of lead suit unless spade present
   const lead = g.trick[0].card.suit;
   let winning = g.trick[0];
@@ -595,6 +655,7 @@ function summarizeGame(g) {
     turn: g.turn,
     dealer: g.dealer,
     nextBidIndex: g.nextBidIndex,
+    phase: g.phase,
   };
 }
 

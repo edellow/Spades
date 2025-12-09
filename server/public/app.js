@@ -15,6 +15,19 @@ function $(id) {
   return document.getElementById(id);
 }
 
+// Show a temporary status message on the status line (auto-fade after 4 seconds)
+function showStatus(message, duration = 4000) {
+  const indicator = $("currentBidder");
+  if (!indicator) return;
+  const original = indicator.innerText;
+  indicator.innerText = message;
+  indicator.style.color = "#f87171"; // error red
+  setTimeout(() => {
+    indicator.innerText = original;
+    indicator.style.color = "";
+  }, duration);
+}
+
 async function api(path, body) {
   const res = await fetch(path, {
     method: body ? "POST" : "GET",
@@ -263,6 +276,12 @@ socket.on("request_play", (payload) => {
   renderHand(payload.hand);
 });
 
+// Update bottom notice when the server indicates current player during play
+socket.on("current_player", (payload) => {
+  // reuse the same updater used for bidding; payload shape matches {playerId, index}
+  updateCurrentBidder(payload);
+});
+
 socket.on("hand_update", (payload) => {
   // update hand without re-prompting (card was just played)
   renderHand(payload.hand);
@@ -299,12 +318,38 @@ socket.on("card_played", ({ playerId, card }) => {
 
 socket.on("trick_won", (payload) => {
   console.log("ON trick won", payload);
-  playedCardsInTrick = []; // Clear played cards for next trick
+  // keep the played cards visible so players can see the trick before moving them
   renderPlayedCards();
-  if (payload.game) {
-    lastGame = payload.game;
-    renderGame(lastGame);
-  }
+
+  // snapshot the current trick so any plays that arrive during the pause
+  // (start of next trick) won't be animated with the previous trick
+  const snapshot = playedCardsInTrick.slice();
+  const winnerId =
+    (payload && (payload.winnerId || payload.winner || payload.playerId)) ||
+    null;
+  const updatedGame = payload && payload.game;
+
+  // wait a short time so players can see the final played cards, then animate them
+  const PAUSE_MS = 2500;
+  setTimeout(() => {
+    animateTrickToWinner(snapshot, winnerId).then(() => {
+      // after animation, remove the snapshot cards from the played list and re-render
+      // (this avoids wiping any cards already played for the next trick)
+      playedCardsInTrick = playedCardsInTrick.filter((pc) => {
+        return !snapshot.some(
+          (s) =>
+            s.playerId === pc.playerId &&
+            s.card.rank === pc.card.rank &&
+            s.card.suit === pc.card.suit
+        );
+      });
+      renderPlayedCards();
+      if (updatedGame) {
+        lastGame = updatedGame;
+        renderGame(lastGame);
+      }
+    });
+  }, PAUSE_MS);
 });
 
 socket.on("player_bid", (payload) => {
@@ -333,6 +378,9 @@ socket.on("player_bid", (payload) => {
 socket.on("bidding_complete", (payload) => {
   // payload: { bids: [ {id, bid, bidType}, ... ] }
   console.log("ON bidding_complete", payload);
+  // Clear any played cards that may have lingered (race condition safety)
+  playedCardsInTrick = [];
+  renderPlayedCards();
   if (lastGame && lastGame.players && payload && payload.bids) {
     for (const b of payload.bids) {
       const p = lastGame.players.find((pl) => pl.id === b.id);
@@ -434,7 +482,7 @@ function renderGame(game) {
 }
 
 function updateCurrentBidder(payload) {
-  // payload: { playerId, index }
+  // payload: { playerId, index, phase? }
   // clear previous
   document
     .querySelectorAll(".player-info.active")
@@ -447,9 +495,20 @@ function updateCurrentBidder(payload) {
       indicator.innerText = "Bidding complete";
     } else {
       const name = el ? el.getAttribute("data-name") : payload.playerId;
-      if (payload.playerId === socket.id)
-        indicator.innerText = "Your turn to bid";
-      else indicator.innerText = `Waiting for ${name} to bid`;
+      // Determine if we're in bidding or playing phase
+      const isPlayPhase = lastGame && lastGame.phase === "playing";
+
+      if (isPlayPhase) {
+        // Playing phase messages
+        if (payload.playerId === socket.id)
+          indicator.innerText = "Your turn to play";
+        else indicator.innerText = `${name} is playing`;
+      } else {
+        // Bidding phase messages
+        if (payload.playerId === socket.id)
+          indicator.innerText = "Your turn to bid";
+        else indicator.innerText = `Waiting for ${name} to bid`;
+      }
     }
   }
   // if it's the local player's turn, highlight their hand
@@ -459,18 +518,21 @@ function updateCurrentBidder(payload) {
     else h.classList.remove("your-turn");
   }
 
-  // Toggle centralized bid UI when it's local player's turn
-  initBidUI();
-  if (payload.playerId === null) {
-    bidUI.show(false);
-    bidUI.enable(false);
-  } else if (payload.playerId === socket.id) {
-    bidUI.show(true);
-    bidUI.enable(true);
-  } else {
-    // hide or disable for other players
-    bidUI.show(true);
-    bidUI.enable(false);
+  // Toggle centralized bid UI when it's local player's turn (only during bidding)
+  const isPlayPhase = lastGame && lastGame.phase === "playing";
+  if (!isPlayPhase) {
+    initBidUI();
+    if (payload.playerId === null) {
+      bidUI.show(false);
+      bidUI.enable(false);
+    } else if (payload.playerId === socket.id) {
+      bidUI.show(true);
+      bidUI.enable(true);
+    } else {
+      // hide or disable for other players
+      bidUI.show(true);
+      bidUI.enable(false);
+    }
   }
 }
 
@@ -480,10 +542,22 @@ function renderHand(hand) {
   hand.forEach((c) => {
     const el = document.createElement("div");
     el.className = "card";
-    el.innerText = `${c.rank}\n${c.suit}`;
+    // create rank and suit elements to match the played-card styling
+    const rankEl = document.createElement("div");
+    rankEl.className = "rank";
+    rankEl.innerText = c.rank;
+    const suitEl = document.createElement("div");
+    suitEl.className = `suit ${c.suit}`;
+    const suitMap = { S: "♠", H: "♥", D: "♦", C: "♣" };
+    suitEl.innerText = suitMap[c.suit] || c.suit;
+    el.appendChild(rankEl);
+    el.appendChild(suitEl);
+    // add data attributes for easier matching/debugging
+    el.setAttribute("data-rank", c.rank);
+    el.setAttribute("data-suit", c.suit);
     el.onclick = () => {
       socket.emit("play_card", { roomId: currentRoom.id, card: c }, (res) => {
-        if (res.error) alert("Invalid play: " + res.error);
+        if (res.error) showStatus("Error: " + res.error);
       });
     };
     container.appendChild(el);
@@ -510,7 +584,7 @@ function renderPlayedCards() {
   for (const pc of playedCardsInTrick) {
     const card = pc.card;
     const cardEl = document.createElement("div");
-    cardEl.className = "played-card";
+    cardEl.className = "played-card enter";
     const rank = document.createElement("div");
     rank.className = "rank";
     rank.innerText = card.rank;
@@ -530,8 +604,83 @@ function renderPlayedCards() {
         : null;
     label.innerText = p ? (p.name || pc.playerId).slice(0, 12) : pc.playerId;
     cardEl.appendChild(label);
+    // add data attributes so we can reliably match DOM nodes to played entries
+    cardEl.setAttribute("data-player-id", pc.playerId);
+    cardEl.setAttribute("data-rank", card.rank);
+    cardEl.setAttribute("data-suit", card.suit);
     container.appendChild(cardEl);
+    // remove the entry class after the animation finishes so subsequent transforms are clean
+    setTimeout(() => cardEl.classList.remove("enter"), 300);
   }
+}
+
+// Animate the currently displayed trick cards to the winner player's UI element.
+// Returns a Promise that resolves once the animation completes.
+function animateTrickToWinner(snapshot, winnerId) {
+  return new Promise((resolve) => {
+    const container = $("playedCards");
+    if (!container) return resolve();
+
+    // Find DOM elements matching the snapshot entries (in order)
+    const cardEls = [];
+    const used = new Set();
+    snapshot.forEach((pc) => {
+      const selector = `[data-player-id="${pc.playerId}"][data-rank="${pc.card.rank}"][data-suit="${pc.card.suit}"]`;
+      const found = container.querySelectorAll(selector);
+      for (const el of found) {
+        if (!used.has(el)) {
+          used.add(el);
+          cardEls.push(el);
+          break;
+        }
+      }
+    });
+
+    if (cardEls.length === 0) return resolve();
+
+    // Find winner element on the page
+    let targetEl = null;
+    if (winnerId) targetEl = document.getElementById(`player-${winnerId}`);
+    if (!targetEl) targetEl = document.querySelector(".player-info.active");
+    let targetRect = targetEl ? targetEl.getBoundingClientRect() : null;
+
+    const docScrollX = window.scrollX || window.pageXOffset || 0;
+    const docScrollY = window.scrollY || window.pageYOffset || 0;
+
+    cardEls.forEach((el, i) => {
+      el.style.willChange = "transform, opacity";
+      el.classList.add("fly-to-winner");
+      const rect = el.getBoundingClientRect();
+      if (targetRect) {
+        const cardCenterX = rect.left + rect.width / 2 + docScrollX;
+        const cardCenterY = rect.top + rect.height / 2 + docScrollY;
+        const targetCenterX =
+          targetRect.left + targetRect.width / 2 + docScrollX;
+        const targetCenterY =
+          targetRect.top + targetRect.height / 2 + docScrollY;
+        const deltaX = targetCenterX - cardCenterX;
+        const deltaY = targetCenterY - cardCenterY;
+        const stagger = i * 60;
+        setTimeout(() => {
+          el.style.transform = `translate(${deltaX}px, ${deltaY}px) scale(0.6)`;
+          el.style.opacity = "0.95";
+        }, 20 + stagger);
+      } else {
+        setTimeout(() => el.classList.add("fade-away"), 10 + i * 40);
+      }
+    });
+
+    const TOTAL_MS = 900 + cardEls.length * 60;
+    setTimeout(() => {
+      cardEls.forEach((el) => {
+        el.style.willChange = "";
+        el.classList.remove("fly-to-winner");
+        // remove the animated element from DOM
+        if (el && el.parentNode) el.parentNode.removeChild(el);
+      });
+      resolve();
+    }, TOTAL_MS);
+  });
 }
 
 function playSound() {

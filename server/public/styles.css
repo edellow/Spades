@@ -95,6 +95,36 @@ input {
   position: relative;
 }
 
+/* Entry animation for when a card is played into the center */
+.played-card.enter {
+  transform: translateY(10px) scale(0.98);
+  opacity: 0;
+  animation: played-enter 220ms ease forwards;
+}
+@keyframes played-enter {
+  from {
+    transform: translateY(10px) scale(0.98);
+    opacity: 0;
+  }
+  to {
+    transform: translateY(0) scale(1);
+    opacity: 1;
+  }
+}
+
+/* Transition used when cards fly to the winner */
+.played-card.fly-to-winner {
+  transition: transform 700ms cubic-bezier(0.2, 0.9, 0.2, 1), opacity 500ms ease;
+  z-index: 9999;
+}
+
+/* Fade-out fallback when no winner location available */
+.played-card.fade-away {
+  transition: opacity 600ms ease, transform 600ms ease;
+  opacity: 0;
+  transform: scale(0.6);
+}
+
 .played-card .rank {
   font-size: 28px;
   font-weight: bold;
@@ -150,15 +180,40 @@ input {
   background: white;
   border-radius: 6px;
   display: flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
   box-shadow: 0 2px 6px rgba(0, 0, 0, 0.6);
   cursor: pointer;
-  font-weight: bold;
   user-select: none;
 }
 .card.spade-flash {
   animation: flash 400ms ease;
+}
+
+/* Hand card internals to match played-card style */
+.card .rank {
+  font-size: 28px;
+  font-weight: 800;
+  line-height: 1;
+  color: #000;
+}
+.card .suit {
+  font-size: 24px;
+  margin-top: 4px;
+  font-weight: 700;
+}
+.card .suit.S {
+  color: #000;
+}
+.card .suit.H {
+  color: #e53e3e;
+}
+.card .suit.D {
+  color: #e53e3e;
+}
+.card .suit.C {
+  color: #000;
 }
 @keyframes flash {
   0% {
@@ -316,4 +371,3 @@ input {
   color: #fbbf24;
   font-size: 16px;
 }
-
