@@ -112,7 +112,7 @@ function joinRoom(roomId, socket, user, aiLevel) {
   // notify
   broadcastRoom(room, "room_update", roomSummary(room));
   return { ok: true, room: roomSummary(room) };
-  }
+}
 
 function leaveSocket(socket) {
   for (const room of rooms.values()) {
@@ -192,6 +192,15 @@ function startGame(roomId) {
   console.log(
     `Game created with ${game.players.length} players, Dealer= ${game.dealer} broadcasting game_started`
   );
+  // Log room players and sockets for debugging human bid/prompt issues
+  console.log(
+    "room.players:",
+    room.players.map((p) => ({ id: p.id, hasSocket: !!p.socket }))
+  );
+  console.log(
+    "game.players:",
+    game.players.map((p) => ({ id: p.id, isAI: p.isAI }))
+  );
   // emit initial hands to connected human players so UI can render immediately
   for (const p of room.players) {
     const gPlayer = game.players.find((gp) => gp.id === p.id);
@@ -245,6 +254,7 @@ function processNextInGame(room) {
     playerId: bidder.id,
     index: bidderIdx,
   });
+  const roomPlayer = room.players.find((rp) => rp.id === bidder.id);
   if (bidder.isAI) {
     const bidObj = require("./ai").computeBid(
       bidder.hand,
@@ -268,8 +278,9 @@ function processNextInGame(room) {
   }
 
   // human: prompt for bid and set a fallback timer
-  if (bidder.socket && bidder.socket.connected) {
-    bidder.socket.emit("request_bid", {});
+  if (roomPlayer && roomPlayer.socket && roomPlayer.socket.connected) {
+    console.log(`Sending request_bid to ${roomPlayer.id}`);
+    roomPlayer.socket.emit("request_bid", {});
     if (bidder.bidTimer) clearTimeout(bidder.bidTimer);
     bidder.bidTimer = setTimeout(() => {
       if (bidder.bid === null) {

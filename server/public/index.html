@@ -68,6 +68,51 @@
         </section>
       </main>
 
+      <!-- Bid modal dialog (hidden by default) -->
+      <div
+        id="bidModal"
+        style="
+          display: none;
+          position: fixed;
+          inset: 0;
+          background: rgba(0, 0, 0, 0.6);
+          align-items: center;
+          justify-content: center;
+        "
+      >
+        <div
+          style="
+            background: #0f172a;
+            color: #e2e8f0;
+            padding: 20px;
+            border-radius: 8px;
+            width: 320px;
+            max-width: 90%;
+            box-shadow: 0 6px 24px rgba(2, 6, 23, 0.6);
+          "
+        >
+          <h3 style="margin: 0 0 12px 0">Place Your Bid</h3>
+          <div style="margin-bottom: 8px">
+            <input
+              id="modalBidInput"
+              type="number"
+              min="0"
+              max="13"
+              placeholder="Bid (0-13)"
+              style="width: 100%; padding: 8px; font-size: 16px"
+            />
+          </div>
+          <div style="display: flex; gap: 8px; margin-bottom: 8px">
+            <button id="modalBidSubmit" style="flex: 1">Submit</button>
+            <button id="modalBidNil" style="flex: 1">Nil</button>
+            <button id="modalBidBlind" style="flex: 1">Blind Nil</button>
+          </div>
+          <div style="text-align: right">
+            <button id="modalBidCancel">Cancel</button>
+          </div>
+        </div>
+      </div>
+
       <aside id="ads">Ad area (placeholder)</aside>
     </div>
 

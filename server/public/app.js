@@ -81,6 +81,15 @@ function initBidUI() {
       const v = parseInt(input.value, 10) || 0;
       doSubmit(v, "normal");
     });
+  // allow Enter key to submit bid from the input for convenience
+  if (input) {
+    input.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") {
+        const v = parseInt(input.value, 10) || 0;
+        doSubmit(v, "normal");
+      }
+    });
+  }
   if (nil) nil.addEventListener("click", () => doSubmit(0, "nil"));
   if (blind) blind.addEventListener("click", () => doSubmit(0, "blind_nil"));
 
@@ -104,6 +113,69 @@ function initBidUI() {
 
 // ensure bid UI is ready early
 initBidUI();
+// Bid modal helpers
+let bidModal = {
+  init: false,
+  el: null,
+  input: null,
+  submit: null,
+  nil: null,
+  blind: null,
+  cancel: null,
+  show: (show) => {},
+};
+
+function initBidModal() {
+  if (bidModal.init) return;
+  bidModal.el = $("bidModal");
+  bidModal.input = $("modalBidInput");
+  bidModal.submit = $("modalBidSubmit");
+  bidModal.nil = $("modalBidNil");
+  bidModal.blind = $("modalBidBlind");
+  bidModal.cancel = $("modalBidCancel");
+
+  const doSubmit = (bid, bidType) => {
+    if (!currentRoom) return alert("Not in a room");
+    socket.emit("make_bid", { roomId: currentRoom.id, bid, bidType }, (res) => {
+      if (res && res.error) alert("Bid error: " + res.error);
+    });
+    bidModal.show(false);
+  };
+
+  if (bidModal.submit)
+    bidModal.submit.addEventListener("click", () => {
+      const v = parseInt(bidModal.input.value, 10) || 0;
+      doSubmit(v, "normal");
+    });
+  if (bidModal.nil)
+    bidModal.nil.addEventListener("click", () => doSubmit(0, "nil"));
+  if (bidModal.blind)
+    bidModal.blind.addEventListener("click", () => doSubmit(0, "blind_nil"));
+  if (bidModal.cancel)
+    bidModal.cancel.addEventListener("click", () => bidModal.show(false));
+
+  // Enter key in modal input
+  if (bidModal.input) {
+    bidModal.input.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") {
+        const v = parseInt(bidModal.input.value, 10) || 0;
+        doSubmit(v, "normal");
+      } else if (e.key === "Escape") {
+        bidModal.show(false);
+      }
+    });
+  }
+
+  bidModal.show = (show) => {
+    if (!bidModal.el) return;
+    bidModal.el.style.display = show ? "flex" : "none";
+    if (show && bidModal.input) {
+      bidModal.input.value = "";
+      bidModal.input.focus();
+    }
+  };
+  bidModal.init = true;
+}
 
 socket.on("auth_ok", (payload) => {
   currentUser = payload.user;
@@ -178,10 +250,10 @@ socket.on("initial_hand", (payload) => {
   renderHand(payload.hand);
 });
 socket.on("request_bid", () => {
-  // Server explicitly requested a bid: show and enable bid UI
-  initBidUI();
-  bidUI.show(true);
-  bidUI.enable(true);
+  // Server explicitly requested a bid: show a modal dialog for clarity
+  initBidModal();
+  bidModal.show(true);
+  // also highlight hand visually
   const h = $("hand");
   if (h) h.classList.add("your-turn");
 });
@@ -425,19 +497,56 @@ function renderTableCard(playerId, card) {
   table.appendChild(d);
 }
 
+// Render the cards played in the current trick in the center played-cards area
+function renderPlayedCards() {
+  const container = $("playedCards");
+  if (!container) return;
+  container.innerHTML = "";
+  if (!playedCardsInTrick || playedCardsInTrick.length === 0) {
+    container.innerText = "(no cards played)";
+    return;
+  }
+  // show each played card face-up
+  for (const pc of playedCardsInTrick) {
+    const card = pc.card;
+    const cardEl = document.createElement("div");
+    cardEl.className = "played-card";
+    const rank = document.createElement("div");
+    rank.className = "rank";
+    rank.innerText = card.rank;
+    const suit = document.createElement("div");
+    suit.className = `suit ${card.suit}`;
+    // suit symbol
+    const suitMap = { S: "♠", H: "♥", D: "♦", C: "♣" };
+    suit.innerText = suitMap[card.suit] || card.suit;
+    cardEl.appendChild(rank);
+    cardEl.appendChild(suit);
+    const label = document.createElement("div");
+    label.className = "player-label";
+    // show short player name if available
+    const p =
+      lastGame && lastGame.players
+        ? lastGame.players.find((pl) => pl.id === pc.playerId)
+        : null;
+    label.innerText = p ? (p.name || pc.playerId).slice(0, 12) : pc.playerId;
+    cardEl.appendChild(label);
+    container.appendChild(cardEl);
+  }
+}
+
 function playSound() {
   // Lazy-create audio element so the browser doesn't prefetch a missing/empty file.
   try {
     if (!window._cardSound) {
-      const a = document.createElement('audio');
-      a.id = 'cardSound';
-      a.preload = 'none';
-      a.src = 'assets/card_place.mp3';
+      const a = document.createElement("audio");
+      a.id = "cardSound";
+      a.preload = "none";
+      a.src = "assets/card_place.mp3";
       window._cardSound = a;
     }
     const s = window._cardSound;
-    if (s) s.play().catch((e) => console.log('audio play failed', e));
+    if (s) s.play().catch((e) => console.log("audio play failed", e));
   } catch (e) {
-    console.log('playSound error', e);
+    console.log("playSound error", e);
   }
 }

@@ -18,9 +18,11 @@ function computeBid(hand, level = "Fair") {
     if (c.suit === "S") {
       spadeCount++;
       if (v >= 11) highSpades++;
-      score += v >= 11 ? 1.2 : 0.6;
+      // spades are valuable but weight is reduced slightly to avoid overbidding
+      score += v >= 11 ? 1.0 : 0.5;
     } else {
-      score += v >= 11 ? 0.9 : 0.2;
+      // non-spades contribute less to guaranteed tricks
+      score += v >= 11 ? 0.6 : 0.1;
     }
   }
 
@@ -36,7 +38,14 @@ function computeBid(hand, level = "Fair") {
   const mods = { Bad: -1, Fair: 0, Good: 1, Excellent: 2 };
   const mod = mods[level] || 0;
 
-  const bid = Math.max(0, Math.min(13, Math.round(score + mod)));
+  // Base rounded bid estimate
+  let bid = Math.max(0, Math.min(13, Math.round(score + mod)));
+
+  // Compress extreme bids to avoid many AIs pushing total over 13.
+  // Reduce aggressive high bids: bring values >7 closer to the mid-range.
+  if (bid > 7) {
+    bid = 6 + Math.round((bid - 6) / 2);
+  }
 
   // Return bid object with type
   if (

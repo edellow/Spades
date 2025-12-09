@@ -5,6 +5,10 @@ yarn-debug.log*
 yarn-error.log*
 pnpm-debug.log*
 
+#database files
+*.db
+*.sqlite
+
 # Environment variables
 .env
 .env.local
